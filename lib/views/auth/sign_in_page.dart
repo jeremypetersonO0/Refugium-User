@@ -1,6 +1,7 @@
 // lib/views/auth/sign_in_page.dart
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'forgot_password_page.dart';
 import 'sign_up_page.dart';
 
@@ -25,36 +26,63 @@ class _SignInPageState extends State<SignInPage> {
   }
 
   Future<void> _login() async {
-    final email = _identifierController.text.trim();
+    final identifier = _identifierController.text.trim();
     final password = _passwordController.text;
 
-    if (email.isEmpty || password.isEmpty) {
-      _showSnackbar('Email dan password wajib diisi.', isError: true);
+    if (identifier.isEmpty || password.isEmpty) {
+      _showSnackbar('Email/nomor HP dan password wajib diisi.', isError: true);
       return;
     }
 
     setState(() => _isLoading = true);
 
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
+      // Login dengan Firebase Auth
+      final UserCredential userCredential = await FirebaseAuth.instance
+          .signInWithEmailAndPassword(
+            email: identifier,
+            password: password,
+          );
+
+      // Cek apakah user ada di collection users
+      final userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userCredential.user!.uid)
+          .get();
+
+      if (!userDoc.exists) {
+        // Jika user tidak ditemukan di Firestore, logout dan tampilkan error
+        await FirebaseAuth.instance.signOut();
+        _showSnackbar('Akun tidak ditemukan. Silakan registrasi terlebih dahulu.', isError: true);
+        return;
+      }
+
+      // Cek status akun
+      final userData = userDoc.data();
+      if (userData?['accountStatus'] == 'nonaktif') {
+        await FirebaseAuth.instance.signOut();
+        _showSnackbar('Akun Anda dinonaktifkan. Hubungi admin untuk informasi lebih lanjut.', isError: true);
+        return;
+      }
+
       if (mounted) {
+        // Navigasi ke dashboard
         Navigator.pushReplacementNamed(context, '/dashboard');
       }
     } on FirebaseAuthException catch (e) {
-      String message;
+      String message = 'Terjadi kesalahan. Silakan coba lagi.';
       if (e.code == 'user-not-found') {
-        message = 'Email tidak terdaftar.';
+        message = 'Email tidak terdaftar. Silakan daftar terlebih dahulu.';
       } else if (e.code == 'wrong-password') {
-        message = 'Password salah.';
-      } else {
-        message = 'Terjadi kesalahan: ${e.message}';
+        message = 'Password salah. Silakan coba lagi.';
+      } else if (e.code == 'invalid-email') {
+        message = 'Format email tidak valid.';
+      } else if (e.code == 'user-disabled') {
+        message = 'Akun Anda telah dinonaktifkan. Hubungi admin.';
       }
       _showSnackbar(message, isError: true);
     } catch (e) {
-      _showSnackbar('Terjadi kesalahan. Periksa koneksi Anda.', isError: true);
+      _showSnackbar('Terjadi kesalahan: $e', isError: true);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -65,6 +93,7 @@ class _SignInPageState extends State<SignInPage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(message),
       backgroundColor: isError ? Colors.red : Colors.green,
+      behavior: SnackBarBehavior.floating,
     ));
   }
 
@@ -73,6 +102,7 @@ class _SignInPageState extends State<SignInPage> {
     return Scaffold(
       body: Stack(
         children: [
+          // Background
           Container(
             width: double.infinity,
             height: double.infinity,
@@ -83,6 +113,7 @@ class _SignInPageState extends State<SignInPage> {
               ),
             ),
           ),
+
           Center(
             child: SingleChildScrollView(
               child: Padding(
@@ -95,6 +126,8 @@ class _SignInPageState extends State<SignInPage> {
                       style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: Colors.black),
                     ),
                     const SizedBox(height: 30),
+
+                    // INPUT EMAIL / NO HP
                     Container(
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.9),
@@ -104,6 +137,7 @@ class _SignInPageState extends State<SignInPage> {
                         controller: _identifierController,
                         textAlign: TextAlign.center,
                         textInputAction: TextInputAction.next,
+                        keyboardType: TextInputType.emailAddress,
                         decoration: InputDecoration(
                           hintText: 'email',
                           border: OutlineInputBorder(
@@ -114,7 +148,10 @@ class _SignInPageState extends State<SignInPage> {
                         ),
                       ),
                     ),
+
                     const SizedBox(height: 12),
+
+                    // INPUT PASSWORD
                     Container(
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.9),
@@ -140,26 +177,34 @@ class _SignInPageState extends State<SignInPage> {
                         ),
                       ),
                     ),
+
                     const SizedBox(height: 16),
+
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            const Text('belum punya akun? ', style: TextStyle(fontSize: 12)),
-                            GestureDetector(
-                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SignUpPage())),
-                              child: const Text('daftar', style: TextStyle(fontSize: 12, color: Color(0xFF2C5F8D), fontWeight: FontWeight.w600, decoration: TextDecoration.underline)),
-                            ),
-                          ],
-                        ),
+                        Row(children: [
+                          const Text('belum punya akun? ', style: TextStyle(fontSize: 12)),
+                          GestureDetector(
+                            onTap: () => Navigator.push(context,
+                                MaterialPageRoute(builder: (_) => const SignUpPage())),
+                            child: const Text('daftar',
+                                style: TextStyle(fontSize: 12, color: Color(0xFF2C5F8D),
+                                    fontWeight: FontWeight.w600, decoration: TextDecoration.underline)),
+                          ),
+                        ]),
                         GestureDetector(
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ForgotPasswordPage())),
-                          child: const Text('lupa password?', style: TextStyle(fontSize: 12, color: Colors.blue, decoration: TextDecoration.underline)),
+                          onTap: () => Navigator.push(context,
+                              MaterialPageRoute(builder: (_) => const ForgotPasswordPage())),
+                          child: const Text('lupa password?',
+                              style: TextStyle(fontSize: 12, color: Colors.blue, decoration: TextDecoration.underline)),
                         ),
                       ],
                     ),
+
                     const SizedBox(height: 24),
+
+                    // TOMBOL LOGIN
                     SizedBox(
                       width: double.infinity,
                       height: 48,
@@ -171,10 +216,12 @@ class _SignInPageState extends State<SignInPage> {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         child: _isLoading
-                            ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                            ? const SizedBox(width: 24, height: 24,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                             : const Text('login', style: TextStyle(fontSize: 16)),
                       ),
                     ),
+
                     const SizedBox(height: 100),
                   ],
                 ),

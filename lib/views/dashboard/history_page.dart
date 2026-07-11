@@ -1,6 +1,8 @@
 // lib/views/dashboard/history_page.dart
+import 'dart:convert';
 import 'package:flutter/material.dart';
-import '../../controllers/laporan_controller.dart'; // pastikan path ini benar
+import 'package:firebase_auth/firebase_auth.dart';
+import '../../controllers/laporan_controller.dart';
 
 class HistoryPage extends StatefulWidget {
   const HistoryPage({super.key});
@@ -11,6 +13,7 @@ class HistoryPage extends StatefulWidget {
 
 class _HistoryPageState extends State<HistoryPage> {
   final LaporanController _laporanController = LaporanController();
+  final FirebaseAuth _auth = FirebaseAuth.instance;
 
   String _getStatusColor(String status) {
     switch (status) {
@@ -46,6 +49,117 @@ class _HistoryPageState extends State<HistoryPage> {
     } catch (_) {
       return 'Tanggal tidak tersedia';
     }
+  }
+
+  void _showImagePreview(String base64Image) {
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Header
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF1A5276),
+                  borderRadius: BorderRadius.only(
+                    topLeft: Radius.circular(16),
+                    topRight: Radius.circular(16),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Bukti Laporan',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        fontFamily: 'Belanosima',
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: () => Navigator.pop(context),
+                      child: const Icon(
+                        Icons.close,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // Image
+              InteractiveViewer(
+                child: Image.memory(
+                  base64Decode(base64Image),
+                  width: double.infinity,
+                  height: 400,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => Container(
+                    height: 400,
+                    color: Colors.grey.shade100,
+                    child: const Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.broken_image,
+                            size: 50,
+                            color: Colors.grey,
+                          ),
+                          SizedBox(height: 8),
+                          Text(
+                            'Gagal memuat gambar',
+                            style: TextStyle(
+                              color: Colors.grey,
+                              fontFamily: 'AnticDidone',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              // Tombol tutup
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1A5276),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'Tutup',
+                      style: TextStyle(
+                        fontFamily: 'Belanosima',
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -103,7 +217,7 @@ class _HistoryPageState extends State<HistoryPage> {
               // StreamBuilder
               Expanded(
                 child: StreamBuilder<List<Map<String, dynamic>>>(
-                  stream: _laporanController.getLaporanUserStream(), // ← method ini harus ada
+                  stream: _laporanController.getLaporanUserStream(),
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
                       return const Center(
@@ -193,9 +307,14 @@ class _HistoryPageState extends State<HistoryPage> {
                         final statusColor = _getStatusColor(status);
                         final statusIcon = _getStatusIcon(status);
                         final createdAt = laporan['createdAt'];
-                        final detailKejadian = laporan['detailKejadian'] ?? {};
-                        final jenisKejadian = detailKejadian['jenisKejadian'] ?? 'Tidak diketahui';
-                        final cerita = detailKejadian['cerita'] ?? '';
+                        final title = laporan['title'] ?? 'Laporan';
+                        final description = laporan['description'] ?? '';
+                        final hasEvidence = laporan['hasEvidence'] ?? false;
+                        final evidenceBase64 = laporan['evidenceBase64'] ?? '';
+                        final priority = laporan['priority'] ?? 'normal';
+                        final incidentType = laporan['incidentType'] ?? '';
+                        final incidentLocation = laporan['incidentLocation'] ?? '';
+                        final isSafe = laporan['isSafe'] ?? false;
 
                         return Container(
                           margin: const EdgeInsets.only(bottom: 14),
@@ -218,18 +337,24 @@ class _HistoryPageState extends State<HistoryPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              // Baris Atas: Title + Status
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    laporan['id'] ?? 'REF-XXX',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 15,
-                                      color: Color(0xFF1A5276),
-                                      fontFamily: 'Belanosima',
+                                  Expanded(
+                                    child: Text(
+                                      title,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 15,
+                                        color: Color(0xFF1A5276),
+                                        fontFamily: 'Belanosima',
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
+                                  const SizedBox(width: 8),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 12,
@@ -265,54 +390,193 @@ class _HistoryPageState extends State<HistoryPage> {
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 10),
-                              Row(
-                                children: [
-                                  const Icon(
-                                    Icons.category,
-                                    size: 16,
-                                    color: Colors.grey,
+                              
+                              const SizedBox(height: 8),
+
+                              // Priority Badge
+                              if (priority == 'darurat')
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.red.withOpacity(0.15),
+                                    borderRadius: BorderRadius.circular(8),
                                   ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      jenisKejadian,
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w500,
-                                        color: Color(0xFF2C3E50),
-                                        fontFamily: 'AnticDidone',
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.warning,
+                                        color: Colors.red,
+                                        size: 14,
                                       ),
-                                    ),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        'Darurat',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.red,
+                                          fontFamily: 'Belanosima',
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Icon(
-                                    Icons.description,
-                                    size: 16,
-                                    color: Colors.grey,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      cerita.length > 100
-                                          ? '${cerita.substring(0, 100)}...'
-                                          : cerita,
-                                      style: const TextStyle(
-                                        fontSize: 13,
+                                ),
+
+                              const SizedBox(height: 8),
+
+                              // Incident Type & Location
+                              if (incidentType.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 4),
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.category,
+                                        size: 14,
                                         color: Colors.grey,
-                                        fontFamily: 'AnticDidone',
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        incidentType,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: Color(0xFF2C3E50),
+                                          fontFamily: 'AnticDidone',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                              if (incidentLocation.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 4),
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.location_on,
+                                        size: 14,
+                                        color: Colors.grey,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        incidentLocation,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: Color(0xFF2C3E50),
+                                          fontFamily: 'AnticDidone',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                              // Description
+                              if (description.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Icon(
+                                        Icons.description,
+                                        size: 14,
+                                        color: Colors.grey,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          description.length > 100
+                                              ? '${description.substring(0, 100)}...'
+                                              : description,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            color: Colors.grey,
+                                            fontFamily: 'AnticDidone',
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                              // Status Aman
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      isSafe ? Icons.security : Icons.warning_amber,
+                                      size: 14,
+                                      color: isSafe ? Colors.green : Colors.orange,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      isSafe ? 'Sudah Aman' : 'Belum Aman',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: isSafe ? Colors.green : Colors.orange,
+                                        fontFamily: 'Belanosima',
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+
+                              // ==================== BUKTI GAMBAR (Base64) ====================
+                              if (hasEvidence && evidenceBase64.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 10),
+                                  child: GestureDetector(
+                                    onTap: () => _showImagePreview(evidenceBase64),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 8,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.blue.withOpacity(0.08),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: Colors.blue.withOpacity(0.2),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.image,
+                                            size: 16,
+                                            color: Color(0xFF1A5276),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          const Text(
+                                            'Lihat Bukti',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              color: Color(0xFF1A5276),
+                                              fontFamily: 'Belanosima',
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Icon(
+                                            Icons.chevron_right,
+                                            size: 16,
+                                            color: Colors.blue.shade700,
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
-                                ],
-                              ),
+                                ),
+
                               const SizedBox(height: 10),
                               const Divider(height: 1),
+
+                              // Footer: Tanggal
                               Padding(
                                 padding: const EdgeInsets.only(top: 8),
                                 child: Row(
@@ -328,6 +592,16 @@ class _HistoryPageState extends State<HistoryPage> {
                                       style: const TextStyle(
                                         fontSize: 12,
                                         color: Colors.grey,
+                                        fontFamily: 'AnticDidone',
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    // Nomor laporan
+                                    Text(
+                                      '#${index + 1}',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.grey.shade400,
                                         fontFamily: 'AnticDidone',
                                       ),
                                     ),

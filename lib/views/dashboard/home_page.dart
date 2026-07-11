@@ -1,18 +1,17 @@
 // lib/views/dashboard/home_page.dart
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../controllers/profile_controller.dart';
 import 'profile_page.dart';
 
 // === IMPOR HALAMAN YANG SUDAH JADI ===
-import '../features/article_page.dart';          // Halaman Artikel
-import '../features/chatshield_page.dart';      // Halaman Chat Shield
-import '../gamification/halaman_depan_game.dart'; // Halaman Game Hub
-import '../features/pelaporan/form_pelapor_page.dart'; // Form Pelaporan
-import '../dashboard/history_page.dart';        // Riwayat Laporan
-import '../dashboard/information_page.dart';     // Tentang Aplikasi
-
-
+import '../features/article_page.dart';
+import '../features/chatshield_page.dart';
+import '../gamification/halaman_depan_game.dart';
+import '../features/pelaporan/form_pelapor_page.dart';
+import '../dashboard/history_page.dart';
+import '../dashboard/information_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -30,8 +29,8 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-     _profileController.loadProfile();
-    _timer = Timer.periodic(const Duration(seconds: 60), (timer) {
+    _profileController.loadProfile();
+    _timer = Timer.periodic(const Duration(minutes: 1), (timer) {
       setState(() => _refreshKey++);
     });
   }
@@ -42,20 +41,44 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
-  String _greeting(DateTime now) {
-    final hour = now.hour;
-    if (hour >= 5 && hour < 11) return "selamat pagi\nsemangat menjalani hari!";
-    if (hour >= 11 && hour < 15) return "selamat siang\njangan lupa istirahat sejenak";
-    if (hour >= 15 && hour < 18) return "selamat sore\nsaatnya bersantai sebentar";
-    return "selamat malam\njangan lupa beristirahat";
+  // ==================== FUNGSI WIB (UTC+7) ====================
+  DateTime _getWIBTime() {
+    final nowUtc = DateTime.now().toUtc();
+    return nowUtc.add(const Duration(hours: 7));
   }
 
-  String _getBannerImage(DateTime now) {
-    final hour = now.hour;
-    if (hour >= 5 && hour < 11) return "assets/morning.png";
-    if (hour >= 11 && hour < 15) return "assets/afternoon.png";
-    if (hour >= 15 && hour < 18) return "assets/evening.png";
-    return "assets/night.png";
+  // ==================== GREETING ====================
+  String _greeting() {
+    final wibTime = _getWIBTime();
+    final hour = wibTime.hour;
+    
+    if (hour >= 5 && hour < 11) {
+      return "selamat pagi\nsemangat menjalani hari!";
+    } else if (hour >= 11 && hour < 15) {
+      return "selamat siang\njangan lupa istirahat sejenak";
+    } else if (hour >= 15 && hour < 18) {
+      return "selamat sore\nsaatnya bersantai sebentar";
+    } else if (hour >= 18 && hour < 22) {
+      return "selamat malam\nistirahat yang cukup ya!";
+    } else {
+      return "selamat tidur\nmimpi indah dan bangun segar!";
+    }
+  }
+
+  // ==================== BANNER IMAGE ====================
+  String _getBannerImage() {
+    final wibTime = _getWIBTime();
+    final hour = wibTime.hour;
+    
+    if (hour >= 5 && hour < 11) {
+      return "assets/morning.png";
+    } else if (hour >= 11 && hour < 15) {
+      return "assets/afternoon.png";
+    } else if (hour >= 15 && hour < 22) {
+      return "assets/evening.png";
+    } else {
+      return "assets/turu.png";
+    }
   }
 
   String _calculateAge(String? birthDateStr) {
@@ -86,9 +109,8 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final greetingText = _greeting(now);
-    final bannerImage = _getBannerImage(now);
+    final greetingText = _greeting();
+    final bannerImage = _getBannerImage();
 
     return Scaffold(
       endDrawer: const MyDrawer(),
@@ -104,15 +126,26 @@ class _HomePageState extends State<HomePage> {
           child: SingleChildScrollView(
             child: Column(
               children: [
-                /// HEADER
+                /// HEADER - Menampilkan data dari collection 'users'
                 ValueListenableBuilder<ProfileData>(
                   valueListenable: _profileController.profileNotifier,
                   builder: (context, data, _) {
-                    final nama = data.nama.isEmpty
+                    final nama = data.name.isEmpty
                         ? "Hey, Jangan Lupa Update \nBiodata Ya!"
-                        : data.nama;
-                    final gender = data.jenisKelamin.isEmpty ? "-" : data.jenisKelamin;
-                    final age = _calculateAge(data.tanggalLahir);
+                        : data.name;
+                    final gender = data.gender.isEmpty ? "-" : data.gender;
+                    final age = _calculateAge(data.birthDate);
+                    
+                    ImageProvider? imageProvider;
+                    if (data.profilePhotoBase64.isNotEmpty) {
+                      try {
+                        final bytes = base64Decode(data.profilePhotoBase64);
+                        imageProvider = MemoryImage(bytes);
+                      } catch (e) {
+                        imageProvider = null;
+                      }
+                    }
+                    
                     return Container(
                       margin: const EdgeInsets.all(20),
                       padding: const EdgeInsets.all(20),
@@ -129,10 +162,8 @@ class _HomePageState extends State<HomePage> {
                           CircleAvatar(
                             radius: 45,
                             backgroundColor: Colors.grey.shade200,
-                            backgroundImage: data.fotoUrl.isNotEmpty
-                                ? NetworkImage(data.fotoUrl)
-                                : null,
-                            child: data.fotoUrl.isEmpty
+                            backgroundImage: imageProvider,
+                            child: data.profilePhotoBase64.isEmpty
                                 ? const Icon(Icons.person, size: 45, color: Colors.grey)
                                 : null,
                           ),
@@ -169,7 +200,7 @@ class _HomePageState extends State<HomePage> {
                   },
                 ),
 
-                /// BANNER
+                /// BANNER - Berdasarkan WIB (UTC+7)
                 Container(
                   margin: const EdgeInsets.symmetric(horizontal: 20),
                   padding: const EdgeInsets.all(16),
@@ -202,12 +233,12 @@ class _HomePageState extends State<HomePage> {
                       ),
                       Image.asset(
                         bannerImage,
-                        width: 120,
+                        width: 100,
                         height: 100,
                         fit: BoxFit.contain,
                         errorBuilder: (_, __, ___) => Image.asset(
                           "assets/turu.png",
-                          width: 120,
+                          width: 100,
                           height: 100,
                           fit: BoxFit.contain,
                         ),
@@ -236,7 +267,7 @@ class _HomePageState extends State<HomePage> {
                 ),
                 const SizedBox(height: 30),
 
-                /// GRID MENU (SUDAH BISA NAVIGASI)
+                /// GRID MENU
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 30),
                   child: GridView.count(
@@ -437,7 +468,6 @@ class MyDrawer extends StatelessWidget {
                     onPressed: () => Navigator.pop(context),
                   ),
                 ),
-                // My Profile
                 drawerItemImage(
                   "assets/profile_kecil.png",
                   "My Profile",
@@ -452,7 +482,6 @@ class MyDrawer extends StatelessWidget {
                   },
                 ),
                 customDivider(),
-                // Tentang Aplikasi
                 drawerItemImage(
                   "assets/information.png",
                   "Tentang Aplikasi",
@@ -467,7 +496,6 @@ class MyDrawer extends StatelessWidget {
                   },
                 ),
                 customDivider(),
-                // Riwayat Laporan
                 drawerItemImage(
                   "assets/history.png",
                   "Riwayat Laporan",
@@ -482,7 +510,6 @@ class MyDrawer extends StatelessWidget {
                   },
                 ),
                 customDivider(),
-                // Logout
                 drawerItemImage("assets/logout.png", "Keluar", () {
                   showDialog(
                     context: context,

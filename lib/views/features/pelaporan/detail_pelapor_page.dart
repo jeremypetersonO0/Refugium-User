@@ -1,6 +1,10 @@
 // lib/views/features/pelaporan/detail_pelapor_page.dart
+import 'dart:io';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../../controllers/laporan_controller.dart';
 import 'laporan_berhasil_page.dart';
 
@@ -24,6 +28,7 @@ class DetailPelaporanPage extends StatefulWidget {
 
 class _DetailPelaporanPageState extends State<DetailPelaporanPage> {
   final LaporanController _laporanController = LaporanController();
+  final ImagePicker _picker = ImagePicker();
 
   String jenisKejadian = "";
   String siapaMengalami = "";
@@ -33,11 +38,111 @@ class _DetailPelaporanPageState extends State<DetailPelaporanPage> {
   final TextEditingController _dimanaController = TextEditingController();
   final TextEditingController _ceritaController = TextEditingController();
 
+  File? _selectedImage;
+  String? _imageBase64;
   bool _isSubmitting = false;
+
+  // ==================== PILIH GAMBAR ====================
+  Future<void> _pickImage() async {
+    try {
+      final XFile? picked = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 300, // Kompres lebih kecil
+        maxHeight: 300,
+        imageQuality: 40, // Kualitas lebih rendah
+      );
+      
+      if (picked != null) {
+        final file = File(picked.path);
+        final sizeInBytes = await file.length();
+        final sizeInMB = sizeInBytes / (1024 * 1024);
+        
+        if (sizeInMB > 1) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Ukuran gambar terlalu besar. Maksimal 1MB.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+          return;
+        }
+        
+        // Konversi ke Base64
+        final bytes = await file.readAsBytes();
+        final base64 = base64Encode(bytes);
+        
+        setState(() {
+          _selectedImage = file;
+          _imageBase64 = base64;
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal memilih gambar: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  // ==================== AMBIL GAMBAR DARI KAMERA ====================
+  Future<void> _takePhoto() async {
+    try {
+      final XFile? picked = await _picker.pickImage(
+        source: ImageSource.camera,
+        maxWidth: 300,
+        maxHeight: 30,
+        imageQuality: 40,
+      );
+      
+      if (picked != null) {
+        final file = File(picked.path);
+        final sizeInBytes = await file.length();
+        final sizeInMB = sizeInBytes / (1024 * 1024);
+        
+        if (sizeInMB > 1) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Ukuran gambar terlalu besar. Maksimal 1MB.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+          return;
+        }
+        
+        final bytes = await file.readAsBytes();
+        final base64 = base64Encode(bytes);
+        
+        setState(() {
+          _selectedImage = file;
+          _imageBase64 = base64;
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal mengambil foto: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  // ==================== HAPUS GAMBAR ====================
+  void _removeImage() {
+    setState(() {
+      _selectedImage = null;
+      _imageBase64 = null;
+    });
+  }
 
   // ==================== SUBMIT LAPORAN ====================
   Future<void> _submitLaporan() async {
-    // 🔥 CEK LOGIN
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -65,23 +170,28 @@ class _DetailPelaporanPageState extends State<DetailPelaporanPage> {
     setState(() => _isSubmitting = true);
 
     try {
+      // Data sesuai struktur collection 'reports'
       final Map<String, dynamic> dataLaporan = {
-        'dataDiri': {
-          'nama': widget.nama,
-          'email': widget.email,
-          'tanggalLahir': widget.tglLahir,
-          'noTelp': widget.noTelp,
-        },
-        'detailKejadian': {
-          'jenisKejadian': jenisKejadian,
-          'siapaMengalami': siapaMengalami,
-          'kapanTerjadi': _kapanController.text,
-          'dimanaTerjadi': _dimanaController.text,
-          'kenalPelaku': kenalPelaku,
-          'sudahAman': sudahAman,
-          'cerita': _ceritaController.text,
-        },
-        'status': 'Diproses',
+        'reporterName': widget.nama,
+        'reporterEmail': widget.email,
+        'birthDate': widget.tglLahir,
+        'phoneNumber': widget.noTelp,
+        'jenisKejadian': jenisKejadian,
+        'siapaMengalami': siapaMengalami,
+        'kapanTerjadi': _kapanController.text,
+        'dimanaTerjadi': _dimanaController.text,
+        'kenalPelaku': kenalPelaku,
+        'sudahAman': sudahAman,
+        'description': _ceritaController.text,
+        'title': jenisKejadian,
+        'priority': 'normal',
+        'isAnonymous': false,
+        'incidentType': jenisKejadian,
+        'victim': siapaMengalami,
+        'knowsPerpetrator': kenalPelaku,
+        'isSafe': sudahAman == 'Ya' ? true : false,
+        'evidenceBase64': _imageBase64 ?? '', // Simpan Base64 di Firestore
+        'hasEvidence': _imageBase64 != null,
       };
 
       await _laporanController.tambahLaporan(dataLaporan);
@@ -269,21 +379,156 @@ class _DetailPelaporanPageState extends State<DetailPelaporanPage> {
 
                       const SizedBox(height: 20),
 
+                      // ==================== FITUR UPLOAD BUKTI ====================
                       buildLabel("Sertakan Bukti (Opsional)"),
                       const SizedBox(height: 10),
-                      Container(
-                        height: 60,
-                        width: 80,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFACCFFF),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFF7F91AB), width: 2),
+                      
+                      // Tampilkan preview gambar jika ada
+                      if (_selectedImage != null)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.grey.shade300),
+                          ),
+                          child: Stack(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Image.file(
+                                  _selectedImage!,
+                                  height: 150,
+                                  width: double.infinity,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                              Positioned(
+                                top: 8,
+                                right: 8,
+                                child: GestureDetector(
+                                  onTap: _removeImage,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: const BoxDecoration(
+                                      color: Colors.red,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                      Icons.close,
+                                      color: Colors.white,
+                                      size: 20,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        child: const Icon(
-                          Icons.camera_alt,
-                          color: Color(0xFF1A5276),
+                      
+                      // Tombol pilih gambar
+                      Row(
+                        children: [
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: _pickImage,
+                              child: Container(
+                                height: 60,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFACCFFF),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: const Color(0xFF7F91AB),
+                                    width: 2,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      _selectedImage != null 
+                                          ? Icons.check_circle 
+                                          : Icons.photo_library,
+                                      color: _selectedImage != null 
+                                          ? Colors.green 
+                                          : const Color(0xFF1A5276),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      _selectedImage != null 
+                                          ? 'Gambar Terpilih' 
+                                          : 'Pilih dari Galeri',
+                                      style: const TextStyle(
+                                        fontFamily: 'Belanosima',
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                        color: Color(0xFF1A5276),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: _takePhoto,
+                              child: Container(
+                                height: 60,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFACCFFF),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: const Color(0xFF7F91AB),
+                                    width: 2,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Icon(
+                                      Icons.camera_alt,
+                                      color: Color(0xFF1A5276),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    const Text(
+                                      'Ambil Foto',
+                                      style: TextStyle(
+                                        fontFamily: 'Belanosima',
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                        color: Color(0xFF1A5276),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Format: JPG, PNG (Maksimal 1MB, disimpan sebagai Base64)',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.grey.shade600,
+                          fontFamily: 'AnticDidone',
+                          fontStyle: FontStyle.italic,
                         ),
                       ),
+                      if (_selectedImage != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'Ukuran: ${(_selectedImage!.lengthSync() / 1024 / 1024).toStringAsFixed(2)} MB',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.green.shade700,
+                              fontFamily: 'AnticDidone',
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),

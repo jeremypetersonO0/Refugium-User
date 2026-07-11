@@ -23,15 +23,17 @@ import 'views/features/chat_ai/chat_ai_page.dart';
 // === IMPOR HALAMAN GAMIFICATION ===
 import 'views/gamification/halaman_depan_game.dart';
 
-// === IMPOR HALAMAN PELAPORAN ===
-import 'views/features/pelaporan/form_pelapor_page.dart';
-import 'views/features/pelaporan/detail_pelapor_page.dart';
-import 'views/features/pelaporan/laporan_berhasil_page.dart';
-
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await dotenv.load(fileName: ".env");
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  
+  try {
+    await dotenv.load(fileName: ".env");
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    print('Firebase initialized successfully');
+  } catch (e) {
+    print('Initialization error: $e');
+  }
+  
   runApp(const MyApp());
 }
 
@@ -68,16 +70,6 @@ class MyApp extends StatelessWidget {
 
         // === GAMIFICATION ===
         '/games': (context) => const HalamanDepanGame(),
-
-        // === PELAPORAN ===
-        '/laporan/form': (context) => const FormPelaporanPage(),
-        '/laporan/detail': (context) => const DetailPelaporanPage(
-              nama: '',
-              email: '',
-              tglLahir: '',
-              noTelp: '',
-            ),
-        '/laporan/berhasil': (context) => const LaporanBerhasilPage(),
       },
     );
   }

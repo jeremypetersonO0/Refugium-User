@@ -14,7 +14,7 @@ class LaporanController extends ChangeNotifier {
   User? get _user => _auth.currentUser;
 
   // ============================================================
-  // TAMBAH LAPORAN BARU
+  // TAMBAH LAPORAN BARU - Menggunakan collection 'reports'
   // ============================================================
   Future<void> tambahLaporan(Map<String, dynamic> dataLaporan) async {
     if (_user == null) {
@@ -22,38 +22,57 @@ class LaporanController extends ChangeNotifier {
     }
 
     try {
-      // Buat ID laporan otomatis (REF-XXX)
-      final counterDoc = await _firestore
-          .collection('metadata')
-          .doc('laporanCounter')
-          .get();
-      
-      int nextNumber = 1;
-      if (counterDoc.exists) {
-        nextNumber = (counterDoc.data()?['lastNumber'] ?? 0) + 1;
-      }
-      
-      final String idLaporan = 'REF-${nextNumber.toString().padLeft(3, '0')}';
-
-      // Data lengkap yang akan disimpan
+      // Data lengkap yang akan disimpan sesuai struktur collection 'reports'
       final Map<String, dynamic> data = {
-        'id': idLaporan,
-        'userId': _user!.uid,
-        'userEmail': _user?.email ?? '', // <-- PERBAIKI (pakai ?. biar aman)
-        'status': 'Diproses',
-        'createdAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-        ...dataLaporan, // Gabungkan dengan data dari form
-      };
+  'userId': _user!.uid,
+  'userEmail': _user?.email ?? '',
+  'status': 'Diproses',
+  'createdAt': FieldValue.serverTimestamp(),
+  'updatedAt': FieldValue.serverTimestamp(),
+  'isSeedData': false,
+  'isAnonymous': dataLaporan['isAnonymous'] ?? false,
+  'reportReceived': true,
+  'reportResolved': false,
+  'processedByAdmin': false,
+  'title': dataLaporan['title'] ?? 'Laporan Baru',
+  'description': dataLaporan['description'] ?? '',
+  'incidentType': dataLaporan['jenisKejadian'] ?? '',
+  'incidentDate': dataLaporan['kapanTerjadi'] ?? '',
+  'incidentLocation': dataLaporan['dimanaTerjadi'] ?? '',
+  'priority': dataLaporan['priority'] ?? 'normal',
+  'victim': dataLaporan['siapaMengalami'] ?? '',
+  'knowsPerpetrator': dataLaporan['kenalPelaku'] ?? '',
+  'isSafe': dataLaporan['sudahAman'] == 'Ya' ? true : false,
+  'forwardToAgency': false,
+  'reporterName': dataLaporan['reporterName'] ?? '',
+  'reporterEmail': dataLaporan['reporterEmail'] ?? _user?.email ?? '',
+  'phoneNumber': dataLaporan['phoneNumber'] ?? '',
+  'birthDate': dataLaporan['birthDate'] ?? '',
+  'adminNotes': '',
+  'assignedAdminId': '',
+  'assignedAdminName': '',
+  'assignedAdminEmail': '',
+  'evidenceUrl': dataLaporan['evidenceUrl'] ?? '', // <-- FIELD UNTUK BUKTI
+  'acceptedAt': null,
+  'completedAt': null,
+  'forwardedAt': null,
+  'forwardedTo': '',
+  'processingStartedAt': null,
+  'lastUpdatedByAdminId': '',
+  'lastUpdatedByAdminName': '',
+  'lastUpdatedByAdminEmail': '',
+// Di bagian tambahLaporan, tambahkan field untuk Base64
+'evidenceBase64': dataLaporan['evidenceBase64'] ?? '',
+'hasEvidence': dataLaporan['hasEvidence'] ?? false,
+};
 
-      // Simpan ke Firestore
-      await _firestore.collection('laporan').add(data);
+      // Simpan ke Firestore collection 'reports'
+      await _firestore.collection('reports').add(data);
 
-      // Update counter
-      await _firestore.collection('metadata').doc('laporanCounter').set({
-        'lastNumber': nextNumber,
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      // Update reportCount di collection users
+      await _firestore.collection('users').doc(_user!.uid).update({
+        'reportCount': FieldValue.increment(1),
+      });
 
       notifyListeners();
     } catch (e) {
@@ -62,11 +81,11 @@ class LaporanController extends ChangeNotifier {
   }
 
   // ============================================================
-  // AMBIL SEMUA LAPORAN (untuk admin)
+  // AMBIL SEMUA LAPORAN (untuk admin) - dari collection 'reports'
   // ============================================================
   Stream<List<Map<String, dynamic>>> getLaporanStream() {
     return _firestore
-        .collection('laporan')
+        .collection('reports')
         .orderBy('createdAt', descending: true)
         .snapshots()
         .map((snapshot) {
@@ -81,12 +100,12 @@ class LaporanController extends ChangeNotifier {
   }
 
   // ============================================================
-  // AMBIL LAPORAN MILIK USER SAJA (untuk riwayat)
+  // AMBIL LAPORAN MILIK USER SAJA (untuk riwayat) - dari collection 'reports'
   // ============================================================
   Stream<List<Map<String, dynamic>>> getLaporanUserStream() {
     if (_user == null) return Stream.value([]);
     return _firestore
-        .collection('laporan')
+        .collection('reports')
         .where('userId', isEqualTo: _user!.uid)
         .orderBy('createdAt', descending: true)
         .snapshots()
@@ -102,21 +121,11 @@ class LaporanController extends ChangeNotifier {
   }
 
   // ============================================================
-  // UPLOAD BUKTI (gambar) ke Firebase Storage
-  // ============================================================
-  Future<String> uploadBukti(String path) async {
-    // Implementasi upload gambar ke Storage
-    // (Sesuaikan dengan cara upload yang Anda inginkan)
-    // Contoh sederhana: return URL dummy
-    return 'https://example.com/bukti.jpg';
-  }
-
-  // ============================================================
   // (Opsional) UPDATE STATUS LAPORAN (untuk admin)
   // ============================================================
   Future<void> updateStatusLaporan(String docId, String statusBaru) async {
     try {
-      await _firestore.collection('laporan').doc(docId).update({
+      await _firestore.collection('reports').doc(docId).update({
         'status': statusBaru,
         'updatedAt': FieldValue.serverTimestamp(),
       });
@@ -131,7 +140,7 @@ class LaporanController extends ChangeNotifier {
   // ============================================================
   Future<void> hapusLaporan(String docId) async {
     try {
-      await _firestore.collection('laporan').doc(docId).delete();
+      await _firestore.collection('reports').doc(docId).delete();
       notifyListeners();
     } catch (e) {
       throw Exception('Gagal hapus laporan: $e');

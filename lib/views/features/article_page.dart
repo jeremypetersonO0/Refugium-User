@@ -1,5 +1,6 @@
-// lib/views/features/artikel_page.dart
+// lib/views/features/article_page.dart
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class HalamanArtikel extends StatefulWidget {
@@ -11,33 +12,19 @@ class HalamanArtikel extends StatefulWidget {
 
 class _HalamanArtikelState extends State<HalamanArtikel> {
   String selectedKategori = 'semua';
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  // ============================================================
-  // SEMENTARA: data statis (nanti diganti dari Firestore)
-  // ============================================================
-  final List<Map<String, String>> artikelList = [
-    // ... (semua data artikel Anda tetap sama, tidak saya tulis ulang di sini karena panjang)
-    // Silakan copy-paste data artikelList dari kode Anda yang lama ke sini.
-    // Tapi untuk contoh, saya singkatkan:
-    {
-      'kategori': 'pelecehan',
-      'judul': 'Kekerasan Seksual: Kenali Jenis, Tanda-Tanda, dan Dampaknya pada Korban',
-      'deskripsi': 'Kenali berbagai jenis kekerasan seksual...',
-      'waktu': '5 menit baca',
-      'url': 'https://www.alodokter.com/...',
-      'gambar': 'assets/a1.png',
-    },
-    // ... dst (semua artikel)
-  ];
-  // ============================================================
-
-  List<Map<String, String>> get filteredArtikel {
-    if (selectedKategori == 'semua') return artikelList;
-    return artikelList.where((a) => a['kategori'] == selectedKategori).toList();
-  }
+  // Map kategori untuk filter
+  final Map<String, String> kategoriMap = {
+    'semua': 'Semua',
+    'pelecehan': 'Pelecehan',
+    'grooming': 'Grooming',
+    'kekerasan': 'Kekerasan',
+    'digital': 'Digital',
+  };
 
   Color _getKategoriColor(String kategori) {
-    switch (kategori) {
+    switch (kategori.toLowerCase()) {
       case 'pelecehan':
         return const Color(0xFFE91E63);
       case 'grooming':
@@ -64,7 +51,7 @@ class _HalamanArtikelState extends State<HalamanArtikel> {
     }
   }
 
-  void _showArtikelDetail(Map<String, String> artikel) {
+  void _showArtikelDetail(Map<String, dynamic> artikel) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -114,17 +101,23 @@ class _HalamanArtikelState extends State<HalamanArtikel> {
                       const SizedBox(height: 8),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(16),
-                        child: Image.asset(
-                          artikel['gambar'] ?? '',
-                          height: 200,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
-                            height: 200,
-                            color: Colors.grey.shade200,
-                            child: const Icon(Icons.image, size: 60, color: Colors.grey),
-                          ),
-                        ),
+                        child: artikel['thumbnailUrl'] != null && artikel['thumbnailUrl'].toString().isNotEmpty
+                            ? Image.network(
+                                artikel['thumbnailUrl'],
+                                height: 200,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Container(
+                                  height: 200,
+                                  color: Colors.grey.shade200,
+                                  child: const Icon(Icons.image, size: 60, color: Colors.grey),
+                                ),
+                              )
+                            : Container(
+                                height: 200,
+                                color: Colors.grey.shade200,
+                                child: const Icon(Icons.image, size: 60, color: Colors.grey),
+                              ),
                       ),
                       const SizedBox(height: 16),
                       Row(
@@ -132,14 +125,14 @@ class _HalamanArtikelState extends State<HalamanArtikel> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                             decoration: BoxDecoration(
-                              color: _getKategoriColor(artikel['kategori'] ?? '').withOpacity(0.15),
+                              color: _getKategoriColor(artikel['category'] ?? '').withOpacity(0.15),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
-                              artikel['kategori'] ?? '',
+                              artikel['category'] ?? '',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: _getKategoriColor(artikel['kategori'] ?? ''),
+                                color: _getKategoriColor(artikel['category'] ?? ''),
                                 fontWeight: FontWeight.bold,
                                 fontFamily: 'Belanosima',
                               ),
@@ -147,14 +140,14 @@ class _HalamanArtikelState extends State<HalamanArtikel> {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            artikel['waktu'] ?? '',
+                            '${artikel['readMinutes'] ?? 0} menit baca',
                             style: const TextStyle(fontSize: 12, color: Colors.grey, fontFamily: 'AnticDidone'),
                           ),
                         ],
                       ),
                       const SizedBox(height: 14),
                       Text(
-                        artikel['judul'] ?? '',
+                        artikel['title'] ?? '',
                         style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
@@ -164,7 +157,7 @@ class _HalamanArtikelState extends State<HalamanArtikel> {
                       ),
                       const SizedBox(height: 14),
                       Text(
-                        artikel['deskripsi'] ?? '',
+                        artikel['summary'] ?? '',
                         style: const TextStyle(
                           fontSize: 14,
                           color: Color(0xFF2C3E50),
@@ -172,30 +165,41 @@ class _HalamanArtikelState extends State<HalamanArtikel> {
                           fontFamily: 'AnticDidone',
                         ),
                       ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Sumber: ${artikel['sourceName'] ?? 'Tidak diketahui'}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey,
+                          fontFamily: 'AnticDidone',
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
                       const SizedBox(height: 24),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: () => _launchUrl(artikel['url'] ?? ''),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF1A5276),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
+                      if (artikel['sourceUrl'] != null && artikel['sourceUrl'].toString().isNotEmpty)
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton(
+                            onPressed: () => _launchUrl(artikel['sourceUrl']),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF1A5276),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              elevation: 4,
                             ),
-                            elevation: 4,
-                          ),
-                          child: const Text(
-                            'Baca Selengkapnya →',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                              fontFamily: 'Belanosima',
+                            child: const Text(
+                              'Baca Selengkapnya →',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                                fontFamily: 'Belanosima',
+                              ),
                             ),
                           ),
                         ),
-                      ),
                       const SizedBox(height: 20),
                     ],
                   ),
@@ -210,9 +214,6 @@ class _HalamanArtikelState extends State<HalamanArtikel> {
 
   @override
   Widget build(BuildContext context) {
-    final list = filteredArtikel;
-    final bool isEmpty = list.isEmpty;
-
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
@@ -285,34 +286,98 @@ class _HalamanArtikelState extends State<HalamanArtikel> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
-                  children: [
-                    _buildFilterChip('semua', 'Semua'),
-                    _buildFilterChip('pelecehan', 'Pelecehan'),
-                    _buildFilterChip('grooming', 'Grooming'),
-                    _buildFilterChip('kekerasan', 'Kekerasan'),
-                    _buildFilterChip('digital', 'Digital'),
-                  ],
+                  children: kategoriMap.entries.map((entry) {
+                    return _buildFilterChip(entry.key, entry.value);
+                  }).toList(),
                 ),
               ),
               const SizedBox(height: 12),
 
-              // ================= LIST / KOSONG =================
+              // ================= LIST ARTIKEL DARI FIRESTORE =================
               Expanded(
-                child: isEmpty
-                    ? _buildEmptyState()
-                    : GridView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                          childAspectRatio: 0.85,
+                child: StreamBuilder<QuerySnapshot>(
+                  stream: _firestore
+                      .collection('articles')
+                      .where('isPublished', isEqualTo: true)
+                      .where('status', isEqualTo: 'published')
+                      .orderBy('createdAt', descending: true)
+                      .snapshots(),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(
+                        child: CircularProgressIndicator(
+                          color: Color(0xFF1A5276),
                         ),
-                        itemCount: list.length,
-                        itemBuilder: (context, index) {
-                          return _buildArtikelCard(list[index]);
-                        },
+                      );
+                    }
+
+                    if (snapshot.hasError) {
+                      return Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.error_outline,
+                              size: 60,
+                              color: Colors.red.shade300,
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Gagal memuat artikel',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.red.shade400,
+                                fontFamily: 'Belanosima',
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              snapshot.error.toString(),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: Colors.grey.shade600,
+                                fontFamily: 'AnticDidone',
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+
+                    final articles = snapshot.data?.docs ?? [];
+
+                    // Filter berdasarkan kategori
+                    final filteredArticles = selectedKategori == 'semua'
+                        ? articles
+                        : articles.where((doc) {
+                            final data = doc.data() as Map<String, dynamic>;
+                            return data['category']?.toLowerCase() == selectedKategori.toLowerCase();
+                          }).toList();
+
+                    if (filteredArticles.isEmpty) {
+                      return _buildEmptyState();
+                    }
+
+                    return GridView.builder(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                        childAspectRatio: 0.85,
                       ),
+                      itemCount: filteredArticles.length,
+                      itemBuilder: (context, index) {
+                        final doc = filteredArticles[index];
+                        final data = doc.data() as Map<String, dynamic>;
+                        data['id'] = doc.id;
+                        return _buildArtikelCard(data);
+                      },
+                    );
+                  },
+                ),
               ),
               const SizedBox(height: 12),
             ],
@@ -356,7 +421,12 @@ class _HalamanArtikelState extends State<HalamanArtikel> {
   }
 
   // ================= KARTU ARTIKEL =================
-  Widget _buildArtikelCard(Map<String, String> artikel) {
+  Widget _buildArtikelCard(Map<String, dynamic> artikel) {
+    final thumbnail = artikel['thumbnailUrl'] ?? '';
+    final title = artikel['title'] ?? 'Judul tidak tersedia';
+    final category = artikel['category'] ?? '';
+    final readMinutes = artikel['readMinutes'] ?? 0;
+
     return GestureDetector(
       onTap: () => _showArtikelDetail(artikel),
       child: Container(
@@ -376,17 +446,23 @@ class _HalamanArtikelState extends State<HalamanArtikel> {
           children: [
             ClipRRect(
               borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-              child: Image.asset(
-                artikel['gambar'] ?? '',
-                height: 90,
-                width: double.infinity,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(
-                  height: 90,
-                  color: const Color(0xFFE8EEF8),
-                  child: const Icon(Icons.image_outlined, color: Color(0xFF7B9ED9), size: 30),
-                ),
-              ),
+              child: thumbnail.isNotEmpty
+                  ? Image.network(
+                      thumbnail,
+                      height: 90,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                        height: 90,
+                        color: const Color(0xFFE8EEF8),
+                        child: const Icon(Icons.image_outlined, color: Color(0xFF7B9ED9), size: 30),
+                      ),
+                    )
+                  : Container(
+                      height: 90,
+                      color: const Color(0xFFE8EEF8),
+                      child: const Icon(Icons.image_outlined, color: Color(0xFF7B9ED9), size: 30),
+                    ),
             ),
             Padding(
               padding: const EdgeInsets.all(10),
@@ -396,14 +472,14 @@ class _HalamanArtikelState extends State<HalamanArtikel> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
-                      color: _getKategoriColor(artikel['kategori'] ?? '').withOpacity(0.12),
+                      color: _getKategoriColor(category).withOpacity(0.12),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
-                      artikel['kategori'] ?? '',
+                      category,
                       style: TextStyle(
                         fontSize: 9,
-                        color: _getKategoriColor(artikel['kategori'] ?? ''),
+                        color: _getKategoriColor(category),
                         fontWeight: FontWeight.bold,
                         fontFamily: 'Belanosima',
                       ),
@@ -411,7 +487,7 @@ class _HalamanArtikelState extends State<HalamanArtikel> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    artikel['judul'] ?? '',
+                    title,
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
@@ -427,7 +503,7 @@ class _HalamanArtikelState extends State<HalamanArtikel> {
                       const Icon(Icons.access_time, size: 10, color: Colors.grey),
                       const SizedBox(width: 4),
                       Text(
-                        artikel['waktu'] ?? '',
+                        '$readMinutes menit baca',
                         style: const TextStyle(fontSize: 8, color: Colors.grey, fontFamily: 'AnticDidone'),
                       ),
                     ],

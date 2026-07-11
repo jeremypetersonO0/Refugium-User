@@ -27,7 +27,7 @@ class _SignUpPageState extends State<SignUpPage> {
     super.dispose();
   }
 
-  void _register() async {
+  Future<void> _register() async {
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
     final phone = _phoneController.text.trim();
@@ -38,53 +38,70 @@ class _SignUpPageState extends State<SignUpPage> {
       return;
     }
 
+    if (password.length < 6) {
+      _showSnackbar('Password minimal 6 karakter!', isError: true);
+      return;
+    }
+
     setState(() => _isLoading = true);
 
     try {
-      final credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-      // Simpan data tambahan ke Firestore
-      await FirebaseFirestore.instance.collection('users').doc(credential.user!.uid).set({
-        'nama': name,
-        'email': email,
-        'noHp': phone,
-        'uid': credential.user!.uid,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+      // Buat akun Firebase Auth
+      final UserCredential userCredential = await FirebaseAuth.instance
+          .createUserWithEmailAndPassword(
+            email: email,
+            password: password,
+          );
 
-      // Simpan juga ke koleksi profiles (supaya sinkron dengan ProfileController)
-      await FirebaseFirestore.instance.collection('profiles').doc(credential.user!.uid).set({
-        'nama': name,
-        'email': email,
-        'no_hp': phone,
-        'uid': credential.user!.uid,
-        'tanggal_lahir': '',
-        'jenis_kelamin': '',
-        'provinsi': '',
-        'kota': '',
-        'kecamatan': '',
-        'orang_tua': '',
-        'foto_url': '',
-      });
+      // Simpan data user ke Firestore
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userCredential.user!.uid)
+          .set({
+            'uid': userCredential.user!.uid,
+            'name': name,
+            'nameLowercase': name.toLowerCase(),
+            'email': email,
+            'phoneNumber': phone,
+            'authProvider': 'password',
+            'accountStatus': 'aktif',
+            'isActive': true,
+            'isSeedData': false,
+            'profileCompleted': false,
+            'profilePhotoUrl': '',
+            'province': '',
+            'city': '',
+            'district': '',
+            'birthDate': null,
+            'gender': '',
+            'parentGuardianName': '',
+            'reportCount': 0,
+            'createdAt': FieldValue.serverTimestamp(),
+            'updatedAt': FieldValue.serverTimestamp(),
+            'deactivatedAt': null,
+            'deactivatedByAdminId': '',
+            'deactivatedByAdminName': '',
+            'deactivationReason': '',
+            'reactivatedAt': null,
+          });
 
       if (mounted) {
         _showSnackbar('Akun berhasil dibuat! Silakan login.');
+        // Kembali ke halaman Sign In
         Navigator.pop(context);
       }
     } on FirebaseAuthException catch (e) {
-      String message;
+      String message = 'Terjadi kesalahan. Silakan coba lagi.';
       if (e.code == 'email-already-in-use') {
-        message = 'Email sudah terdaftar.';
+        message = 'Email sudah terdaftar. Silakan login atau gunakan email lain.';
+      } else if (e.code == 'invalid-email') {
+        message = 'Format email tidak valid.';
       } else if (e.code == 'weak-password') {
-        message = 'Password minimal 6 karakter.';
-      } else {
-        message = 'Terjadi kesalahan: ${e.message}';
+        message = 'Password terlalu lemah. Minimal 6 karakter.';
       }
       _showSnackbar(message, isError: true);
     } catch (e) {
-      _showSnackbar('Terjadi kesalahan. Periksa koneksi Anda.', isError: true);
+      _showSnackbar('Terjadi kesalahan: $e', isError: true);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -95,6 +112,7 @@ class _SignUpPageState extends State<SignUpPage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(message),
       backgroundColor: isError ? Colors.red : Colors.green,
+      behavior: SnackBarBehavior.floating,
     ));
   }
 
@@ -103,6 +121,7 @@ class _SignUpPageState extends State<SignUpPage> {
     return Scaffold(
       body: Stack(
         children: [
+          // Background Gambar
           Container(
             width: double.infinity,
             height: double.infinity,
@@ -113,6 +132,7 @@ class _SignUpPageState extends State<SignUpPage> {
               ),
             ),
           ),
+
           Center(
             child: SingleChildScrollView(
               child: Padding(
@@ -125,6 +145,8 @@ class _SignUpPageState extends State<SignUpPage> {
                       style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.black),
                     ),
                     const SizedBox(height: 25),
+
+                    // INPUT NAMA LENGKAP
                     Container(
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.9),
@@ -144,7 +166,10 @@ class _SignUpPageState extends State<SignUpPage> {
                         ),
                       ),
                     ),
+
                     const SizedBox(height: 12),
+
+                    // INPUT EMAIL
                     Container(
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.9),
@@ -165,7 +190,10 @@ class _SignUpPageState extends State<SignUpPage> {
                         ),
                       ),
                     ),
+
                     const SizedBox(height: 12),
+
+                    // INPUT NOMOR HP
                     Container(
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.9),
@@ -186,7 +214,10 @@ class _SignUpPageState extends State<SignUpPage> {
                         ),
                       ),
                     ),
+
                     const SizedBox(height: 12),
+
+                    // INPUT PASSWORD
                     Container(
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.9),
@@ -212,7 +243,10 @@ class _SignUpPageState extends State<SignUpPage> {
                         ),
                       ),
                     ),
+
                     const SizedBox(height: 20),
+
+                    // TOMBOL DAFTAR/SIGN UP
                     SizedBox(
                       width: double.infinity,
                       height: 48,
@@ -224,18 +258,24 @@ class _SignUpPageState extends State<SignUpPage> {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         child: _isLoading
-                            ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                            ? const SizedBox(width: 24, height: 24,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                             : const Text('daftar sekarang', style: TextStyle(fontSize: 16)),
                       ),
                     ),
+
                     const SizedBox(height: 20),
+
+                    // NAVIGASI KEMBALI KE LOGIN
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         const Text('sudah punya akun? ', style: TextStyle(fontSize: 12)),
                         GestureDetector(
                           onTap: () => Navigator.pop(context),
-                          child: const Text('login disini', style: TextStyle(fontSize: 12, color: Color(0xFF2C5F8D), fontWeight: FontWeight.w600, decoration: TextDecoration.underline)),
+                          child: const Text('login disini',
+                              style: TextStyle(fontSize: 12, color: Color(0xFF2C5F8D),
+                                  fontWeight: FontWeight.w600, decoration: TextDecoration.underline)),
                         ),
                       ],
                     ),
