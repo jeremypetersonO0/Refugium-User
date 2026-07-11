@@ -67,6 +67,20 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  fonts:
+    - family: Belanosima
+      fonts:
+        - asset: assets/fonts/Belanosima-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Belanosima-Bold.ttf
+          weight: 700
+    - family: AnticDidone
+      fonts:
+        - asset: assets/fonts/AnticDidone-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/AnticDidone-Bold.ttf
+          weight: 700
+          
   assets:
     - assets/lapor.png
     - assets/artikel.png
