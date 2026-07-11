@@ -1,0 +1,118 @@
+{
+  "project_info": {
+    "project_number": "971394974051",
+    "project_id": "refugiumfullstack",
+    "storage_bucket": "refugiumfullstack.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:971394974051:android:a0e6526b8c8389813c1356",
+        "android_client_info": {
+          "package_name": "com.example.refugium_user"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "971394974051-r3p4ubhe7fkadv7i8vd0hnqm4tgpis3n.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDCJt-dJFTzS4YQ1SuPJLbqlZFkFi6pZn8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "971394974051-r3p4ubhe7fkadv7i8vd0hnqm4tgpis3n.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "971394974051-7s6mc15r57q4bg7iigpdjisgj11td7rd.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.refugium"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:971394974051:android:ae8f1849ff7335ad3c1356",
+        "android_client_info": {
+          "package_name": "com.refugium.admin"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "971394974051-r3p4ubhe7fkadv7i8vd0hnqm4tgpis3n.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDCJt-dJFTzS4YQ1SuPJLbqlZFkFi6pZn8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "971394974051-r3p4ubhe7fkadv7i8vd0hnqm4tgpis3n.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "971394974051-7s6mc15r57q4bg7iigpdjisgj11td7rd.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.refugium"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:971394974051:android:58c5677121c91dd13c1356",
+        "android_client_info": {
+          "package_name": "com.refugium.user"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "971394974051-r3p4ubhe7fkadv7i8vd0hnqm4tgpis3n.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDCJt-dJFTzS4YQ1SuPJLbqlZFkFi6pZn8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "971394974051-r3p4ubhe7fkadv7i8vd0hnqm4tgpis3n.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "971394974051-7s6mc15r57q4bg7iigpdjisgj11td7rd.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.refugium"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
