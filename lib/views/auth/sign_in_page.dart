@@ -1,12 +1,6 @@
 // lib/views/auth/sign_in_page.dart
-//
-// CATATAN MIGRASI:
-// - Sudah dibersihkan dari ApiService/MySQL lama (loginUser, saveToken, saveUserRole).
-// - Logic login sekarang disimulasikan sementara (Future.delayed) sambil nunggu Firebase Auth dipasang.
-//   Cari komentar "TODO(FIREBASE)" di bawah untuk titik gantinya nanti.
-// - Halaman ini KHUSUS untuk user biasa. Admin punya jalur/aplikasi login sendiri yang
-//   terpisah total, jadi tidak ada link/navigasi ke admin di sini.
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'forgot_password_page.dart';
 import 'sign_up_page.dart';
 
@@ -31,33 +25,36 @@ class _SignInPageState extends State<SignInPage> {
   }
 
   Future<void> _login() async {
-    final identifier = _identifierController.text.trim();
+    final email = _identifierController.text.trim();
     final password = _passwordController.text;
 
-    if (identifier.isEmpty || password.isEmpty) {
-      _showSnackbar('Email/nomor HP dan password wajib diisi.', isError: true);
+    if (email.isEmpty || password.isEmpty) {
+      _showSnackbar('Email dan password wajib diisi.', isError: true);
       return;
     }
 
     setState(() => _isLoading = true);
 
     try {
-      // TODO(FIREBASE): Ganti simulasi ini dengan Firebase Auth, contoh:
-      //
-      // final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
-      //   email: identifier,
-      //   password: password,
-      // );
-      //
-      // Kalau login berhasil, lanjut ke pengecekan role user (misal dari Firestore)
-      // sebelum diarahkan ke '/dashboard' atau '/admin/dashboard'.
-      await Future.delayed(const Duration(seconds: 1));
-
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
       if (mounted) {
         Navigator.pushReplacementNamed(context, '/dashboard');
       }
+    } on FirebaseAuthException catch (e) {
+      String message;
+      if (e.code == 'user-not-found') {
+        message = 'Email tidak terdaftar.';
+      } else if (e.code == 'wrong-password') {
+        message = 'Password salah.';
+      } else {
+        message = 'Terjadi kesalahan: ${e.message}';
+      }
+      _showSnackbar(message, isError: true);
     } catch (e) {
-      _showSnackbar('Tidak dapat terhubung ke server. Periksa koneksi Anda.', isError: true);
+      _showSnackbar('Terjadi kesalahan. Periksa koneksi Anda.', isError: true);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -76,7 +73,6 @@ class _SignInPageState extends State<SignInPage> {
     return Scaffold(
       body: Stack(
         children: [
-          // Background
           Container(
             width: double.infinity,
             height: double.infinity,
@@ -87,7 +83,6 @@ class _SignInPageState extends State<SignInPage> {
               ),
             ),
           ),
-
           Center(
             child: SingleChildScrollView(
               child: Padding(
@@ -100,8 +95,6 @@ class _SignInPageState extends State<SignInPage> {
                       style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: Colors.black),
                     ),
                     const SizedBox(height: 30),
-
-                    // INPUT EMAIL / NO HP
                     Container(
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.9),
@@ -112,7 +105,7 @@ class _SignInPageState extends State<SignInPage> {
                         textAlign: TextAlign.center,
                         textInputAction: TextInputAction.next,
                         decoration: InputDecoration(
-                          hintText: 'username, email atau nomor hp',
+                          hintText: 'email',
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                             borderSide: BorderSide.none,
@@ -121,10 +114,7 @@ class _SignInPageState extends State<SignInPage> {
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 12),
-
-                    // INPUT PASSWORD
                     Container(
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.9),
@@ -150,34 +140,26 @@ class _SignInPageState extends State<SignInPage> {
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 16),
-
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(children: [
-                          const Text('belum punya akun? ', style: TextStyle(fontSize: 12)),
-                          GestureDetector(
-                            onTap: () => Navigator.push(context,
-                                MaterialPageRoute(builder: (_) => const SignUpPage())),
-                            child: const Text('daftar',
-                                style: TextStyle(fontSize: 12, color: Color(0xFF2C5F8D),
-                                    fontWeight: FontWeight.w600, decoration: TextDecoration.underline)),
-                          ),
-                        ]),
+                        Row(
+                          children: [
+                            const Text('belum punya akun? ', style: TextStyle(fontSize: 12)),
+                            GestureDetector(
+                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SignUpPage())),
+                              child: const Text('daftar', style: TextStyle(fontSize: 12, color: Color(0xFF2C5F8D), fontWeight: FontWeight.w600, decoration: TextDecoration.underline)),
+                            ),
+                          ],
+                        ),
                         GestureDetector(
-                          onTap: () => Navigator.push(context,
-                              MaterialPageRoute(builder: (_) => const ForgotPasswordPage())),
-                          child: const Text('lupa password?',
-                              style: TextStyle(fontSize: 12, color: Colors.blue, decoration: TextDecoration.underline)),
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ForgotPasswordPage())),
+                          child: const Text('lupa password?', style: TextStyle(fontSize: 12, color: Colors.blue, decoration: TextDecoration.underline)),
                         ),
                       ],
                     ),
-
                     const SizedBox(height: 24),
-
-                    // TOMBOL LOGIN
                     SizedBox(
                       width: double.infinity,
                       height: 48,
@@ -189,12 +171,10 @@ class _SignInPageState extends State<SignInPage> {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         child: _isLoading
-                            ? const SizedBox(width: 24, height: 24,
-                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                            ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                             : const Text('login', style: TextStyle(fontSize: 16)),
                       ),
                     ),
-
                     const SizedBox(height: 100),
                   ],
                 ),

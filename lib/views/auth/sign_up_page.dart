@@ -1,9 +1,7 @@
 // lib/views/auth/sign_up_page.dart
-//
-// CATATAN MIGRASI:
-// - File ini sudah bersih dari awalnya, tidak ada local/MySQL storage.
-// - Tinggal disambungkan ke Firebase Auth nanti (lihat TODO(FIREBASE) di bawah).
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 class SignUpPage extends StatefulWidget {
   const SignUpPage({super.key});
@@ -29,7 +27,7 @@ class _SignUpPageState extends State<SignUpPage> {
     super.dispose();
   }
 
-  void _register() {
+  void _register() async {
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
     final phone = _phoneController.text.trim();
@@ -42,20 +40,54 @@ class _SignUpPageState extends State<SignUpPage> {
 
     setState(() => _isLoading = true);
 
-    // TODO(FIREBASE): Ganti simulasi ini dengan pembuatan akun Firebase Auth, contoh:
-    // final credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-    //   email: email,
-    //   password: password,
-    // );
-    // lalu simpan data profil (nama, no hp) ke Firestore/Firebase Realtime DB.
-    Future.delayed(const Duration(seconds: 1), () {
+    try {
+      final credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      // Simpan data tambahan ke Firestore
+      await FirebaseFirestore.instance.collection('users').doc(credential.user!.uid).set({
+        'nama': name,
+        'email': email,
+        'noHp': phone,
+        'uid': credential.user!.uid,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      // Simpan juga ke koleksi profiles (supaya sinkron dengan ProfileController)
+      await FirebaseFirestore.instance.collection('profiles').doc(credential.user!.uid).set({
+        'nama': name,
+        'email': email,
+        'no_hp': phone,
+        'uid': credential.user!.uid,
+        'tanggal_lahir': '',
+        'jenis_kelamin': '',
+        'provinsi': '',
+        'kota': '',
+        'kecamatan': '',
+        'orang_tua': '',
+        'foto_url': '',
+      });
+
       if (mounted) {
-        setState(() => _isLoading = false);
         _showSnackbar('Akun berhasil dibuat! Silakan login.');
-        // Kembali ke halaman Sign In setelah sukses daftar
         Navigator.pop(context);
       }
-    });
+    } on FirebaseAuthException catch (e) {
+      String message;
+      if (e.code == 'email-already-in-use') {
+        message = 'Email sudah terdaftar.';
+      } else if (e.code == 'weak-password') {
+        message = 'Password minimal 6 karakter.';
+      } else {
+        message = 'Terjadi kesalahan: ${e.message}';
+      }
+      _showSnackbar(message, isError: true);
+    } catch (e) {
+      _showSnackbar('Terjadi kesalahan. Periksa koneksi Anda.', isError: true);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   void _showSnackbar(String message, {bool isError = false}) {
@@ -71,7 +103,6 @@ class _SignUpPageState extends State<SignUpPage> {
     return Scaffold(
       body: Stack(
         children: [
-          // Background Gambar (seragam dengan Sign In)
           Container(
             width: double.infinity,
             height: double.infinity,
@@ -82,7 +113,6 @@ class _SignUpPageState extends State<SignUpPage> {
               ),
             ),
           ),
-
           Center(
             child: SingleChildScrollView(
               child: Padding(
@@ -95,8 +125,6 @@ class _SignUpPageState extends State<SignUpPage> {
                       style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.black),
                     ),
                     const SizedBox(height: 25),
-
-                    // INPUT NAMA LENGKAP
                     Container(
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.9),
@@ -116,10 +144,7 @@ class _SignUpPageState extends State<SignUpPage> {
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 12),
-
-                    // INPUT EMAIL
                     Container(
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.9),
@@ -140,10 +165,7 @@ class _SignUpPageState extends State<SignUpPage> {
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 12),
-
-                    // INPUT NOMOR HP
                     Container(
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.9),
@@ -164,10 +186,7 @@ class _SignUpPageState extends State<SignUpPage> {
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 12),
-
-                    // INPUT PASSWORD
                     Container(
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.9),
@@ -180,7 +199,7 @@ class _SignUpPageState extends State<SignUpPage> {
                         textInputAction: TextInputAction.done,
                         onSubmitted: (_) => _isLoading ? null : _register(),
                         decoration: InputDecoration(
-                          hintText: 'buat password',
+                          hintText: 'buat password (min. 6 karakter)',
                           suffixIcon: IconButton(
                             icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility),
                             onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
@@ -193,10 +212,7 @@ class _SignUpPageState extends State<SignUpPage> {
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 20),
-
-                    // TOMBOL DAFTAR/SIGN UP
                     SizedBox(
                       width: double.infinity,
                       height: 48,
@@ -208,24 +224,18 @@ class _SignUpPageState extends State<SignUpPage> {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         child: _isLoading
-                            ? const SizedBox(width: 24, height: 24,
-                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                            ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                             : const Text('daftar sekarang', style: TextStyle(fontSize: 16)),
                       ),
                     ),
-
                     const SizedBox(height: 20),
-
-                    // NAVIGASI KEMBALI KE LOGIN
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         const Text('sudah punya akun? ', style: TextStyle(fontSize: 12)),
                         GestureDetector(
                           onTap: () => Navigator.pop(context),
-                          child: const Text('login disini',
-                              style: TextStyle(fontSize: 12, color: Color(0xFF2C5F8D),
-                                  fontWeight: FontWeight.w600, decoration: TextDecoration.underline)),
+                          child: const Text('login disini', style: TextStyle(fontSize: 12, color: Color(0xFF2C5F8D), fontWeight: FontWeight.w600, decoration: TextDecoration.underline)),
                         ),
                       ],
                     ),

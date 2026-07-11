@@ -1,6 +1,6 @@
 // lib/views/auth/forgot_password_page.dart
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class ForgotPasswordPage extends StatefulWidget {
   const ForgotPasswordPage({super.key});
@@ -27,9 +27,9 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     setState(() => _isLoading = true);
 
     try {
-      // TODO(FIREBASE): Ganti simulasi ini dengan:
-      // await FirebaseAuth.instance.sendPasswordResetEmail(email: _emailController.text.trim());
-      await Future.delayed(const Duration(seconds: 2));
+      await FirebaseAuth.instance.sendPasswordResetEmail(
+        email: _emailController.text.trim(),
+      );
 
       if (!mounted) return;
 
@@ -87,11 +87,27 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
           ],
         ),
       );
+    } on FirebaseAuthException catch (e) {
+      String message;
+      if (e.code == 'user-not-found') {
+        message = 'Email tidak terdaftar.';
+      } else {
+        message = 'Terjadi kesalahan: ${e.message}';
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: Colors.red,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Gagal mengirim email: $e'),
+          content: Text('Terjadi kesalahan. Periksa koneksi Anda.'),
           backgroundColor: Colors.red,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -116,7 +132,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
       ),
       body: Stack(
         children: [
-          // Background (tetap pakai latar belakang)
           Container(
             width: double.infinity,
             height: double.infinity,
@@ -127,12 +142,9 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
               ),
             ),
           ),
-
-          // Overlay gelap tipis agar teks lebih kontras
           Container(
             color: Colors.black.withOpacity(0.15),
           ),
-
           SafeArea(
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
@@ -141,8 +153,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const SizedBox(height: 12),
-
-                  // ILLUSTRASI dengan efek glass + shadow
                   Center(
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 600),
@@ -179,8 +189,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                     ),
                   ),
                   const SizedBox(height: 32),
-
-                  // KARTU FORM dengan glassmorphism premium
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(28),
@@ -216,7 +224,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Judul dengan gradient teks
                           ShaderMask(
                             shaderCallback: (bounds) => const LinearGradient(
                               colors: [Color(0xFF1A237E), Color(0xFF2D5DA8)],
@@ -243,8 +250,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                             ),
                           ),
                           const SizedBox(height: 28),
-
-                          // Label email dengan ikon
                           Row(
                             children: [
                               Icon(Icons.email_outlined, size: 18, color: Colors.grey[600]),
@@ -260,8 +265,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                             ],
                           ),
                           const SizedBox(height: 8),
-
-                          // TextField dengan efek focus stylish
                           Focus(
                             onFocusChange: (focused) {
                               setState(() => _isEmailFocused = focused);
@@ -286,9 +289,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                                   color: _isEmailFocused ? const Color(0xFF2D5DA8) : Colors.grey[400],
                                 ),
                                 filled: true,
-                                fillColor: _isEmailFocused
-                                    ? Colors.white
-                                    : Colors.grey[50],
+                                fillColor: _isEmailFocused ? Colors.white : Colors.grey[50],
                                 contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(16),
@@ -330,8 +331,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                             ),
                           ),
                           const SizedBox(height: 32),
-
-                          // Tombol Kirim dengan efek gradient dan animasi
                           AnimatedContainer(
                             duration: const Duration(milliseconds: 200),
                             width: double.infinity,
@@ -386,10 +385,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                               ),
                             ),
                           ),
-
                           const SizedBox(height: 16),
-
-                          // Link kembali ke login
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
