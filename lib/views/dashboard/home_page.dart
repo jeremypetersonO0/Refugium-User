@@ -109,7 +109,7 @@ class _HomePageState extends State<HomePage> {
                   valueListenable: _profileController.profileNotifier,
                   builder: (context, data, _) {
                     final nama = data.nama.isEmpty
-                        ? "Hey, Jangan Lupa Update \n Biodata Ya!"
+                        ? "Hey, Jangan Lupa Update \nBiodata Ya!"
                         : data.nama;
                     final gender = data.jenisKelamin.isEmpty ? "-" : data.jenisKelamin;
                     final age = _calculateAge(data.tanggalLahir);

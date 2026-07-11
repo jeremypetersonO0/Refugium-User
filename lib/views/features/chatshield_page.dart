@@ -2,6 +2,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../controllers/chatshield_controller.dart';
 
 class ChatShieldPage extends StatefulWidget {
   const ChatShieldPage({super.key});
@@ -13,26 +15,24 @@ class ChatShieldPage extends StatefulWidget {
 class _ChatShieldPageState extends State<ChatShieldPage> {
   final TextEditingController chatController = TextEditingController();
   final ScrollController _historyScrollController = ScrollController();
+  final ChatShieldController _chatController = ChatShieldController();
 
   // ============================================================
-  // STATE UNTUK REAL-TIME & RIWAYAT
+  // STATE UNTUK REAL-TIME
   // ============================================================
   String _currentStatus = 'Aman';
   Color _currentStatusColor = Colors.green;
   IconData _currentStatusIcon = Icons.check_circle;
   String _currentDetail = 'Tidak ada kata berbahaya terdeteksi.';
-  final List<Map<String, dynamic>> _history = [];
   Timer? _debounceTimer;
 
   // ============================================================
-  // 🔥 ALGORITMA KLASIFIKASI CERDAS (DITINGKATKAN)
+  // 🔥 ALGORITMA KLASIFIKASI CERDAS (LENGKAP)
   // ============================================================
   Map<String, dynamic> klasifikasiPesanCerdas(String text) {
-    // Preprocessing: lowercasing dan hapus tanda baca (kecuali spasi)
     final String cleaned = text.toLowerCase().replaceAll(RegExp(r'[^\w\s]'), ' ');
     final List<String> tokens = cleaned.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
 
-    // Database kata-kata berbahaya per kategori (dengan bobot)
     final Map<String, Map<String, int>> kataKategori = {
       'Bullying': {
         'bodoh': 3,
@@ -45,11 +45,12 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
         'sampah': 4,
         'pecundang': 3,
         'ga guna': 4,
-        'stupid': 3,
-        'dumb': 2,
-        'loser': 3,
-        'jelek banget': 4,
-        'tolol banget': 4,
+        'kontol': 5,
+        'memek': 5,
+        'bajingan': 4,
+        'asu': 4,
+        'anjing': 3,
+        'babi': 3,
       },
       'Pelecehan': {
         'seks': 4,
@@ -62,7 +63,6 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
         'porno': 5,
         'mesum': 4,
         'nudes': 5,
-        'sex': 4,
       },
       'Ancaman': {
         'mati': 5,
@@ -74,9 +74,7 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
         'datang ke rumah': 5,
         'tunggu kamu': 4,
         'kill': 5,
-        'death': 4,
         'bunuh diri': 5,
-        'aku bunuh': 5,
       },
       'Phishing': {
         'klik link': 5,
@@ -92,18 +90,15 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
         'klik di sini': 4,
         'www': 4,
         'http': 5,
-        'https': 5,
         'bit.ly': 5,
         'kirim uang': 4,
         'nomor rekening': 4,
       },
     };
 
-    // Deteksi URL secara terpisah (tambahan)
     final bool hasUrl = RegExp(r'(https?:\/\/[^\s]+|www\.[^\s]+|bit\.ly\/[^\s]+)')
         .hasMatch(text.toLowerCase());
 
-    // Hitung skor per kategori dengan mencocokkan kata utuh (word boundary)
     Map<String, int> skorKategori = {};
     Map<String, List<String>> kataTemuan = {};
 
@@ -112,8 +107,6 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
       List<String> ditemukan = [];
 
       kataMap.forEach((kata, bobot) {
-        // Untuk kata yang mengandung spasi, gunakan contains biasa (frasa)
-        // Untuk kata tunggal, gunakan regex word boundary
         bool found;
         if (kata.contains(' ')) {
           found = cleaned.contains(kata);
@@ -127,7 +120,6 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
         }
       });
 
-      // Tambahan skor jika ada URL (untuk phishing)
       if (kategori == 'Phishing' && hasUrl) {
         skor += 5;
         ditemukan.add('🔗 URL terdeteksi (+5)');
@@ -139,21 +131,20 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
       }
     });
 
-    // Jika tidak ada kata berbahaya
     if (skorKategori.isEmpty) {
       return {
         'kategori': 'Aman',
         'isBerbahaya': false,
         'skor': 0,
         'pesan':
-            '✅ Pesan ini tergolong AMAN.\nTidak terdeteksi kata-kata yang mengindikasikan bullying, pelecehan, ancaman, atau phishing.',
-        'rekomendasi': 'Tetap waspada dan jangan bagikan data pribadi ke orang asing.',
+            '✅ Pesan ini tergolong AMAN.\nTidak terdeteksi kata-kata berbahaya.',
+        'rekomendasi': 'Tetap waspada dan jangan bagikan data pribadi.',
         'kataTemuan': [],
         'warna': Colors.green,
+        'tingkatRisiko': 'Rendah',
       };
     }
 
-    // Cari kategori dengan skor tertinggi
     String kategoriUtama = '';
     int skorTertinggi = 0;
     skorKategori.forEach((kategori, skor) {
@@ -163,7 +154,6 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
       }
     });
 
-    // Tentukan tingkat risiko
     String tingkatRisiko;
     Color warnaRisiko;
     if (skorTertinggi >= 12) {
@@ -177,12 +167,11 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
       warnaRisiko = Colors.amber;
     }
 
-    // Rekomendasi berdasarkan kategori
     Map<String, String> rekomendasi = {
       'Bullying':
-          '📌 Jangan balas dengan emosi.\n📌 Simpan screenshot sebagai bukti.\n📌 Blokir akun pelaku.\n📌 Laporkan ke platform atau guru/orang tua.',
+          '📌 Jangan balas dengan emosi.\n📌 Simpan screenshot.\n📌 Blokir akun pelaku.\n📌 Laporkan ke guru/orang tua.',
       'Pelecehan':
-          '📌 Jangan melanjutkan percakapan.\n📌 Simpan semua bukti.\n📌 Blokir pelaku.\n📌 Laporkan ke Refugium atau pihak berwenang.',
+          '📌 Jangan melanjutkan percakapan.\n📌 Simpan semua bukti.\n📌 Blokir pelaku.\n📌 Laporkan ke Refugium.',
       'Ancaman':
           '📌 Jangan dianggap enteng.\n📌 Simpan semua bukti.\n📌 Segera laporkan ke orang tua/guru.\n📌 Jika darurat, hubungi polisi (110).',
       'Phishing':
@@ -190,9 +179,8 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
     };
 
     String pesanRekomendasi = rekomendasi[kategoriUtama] ??
-        '📌 Konsultasikan dengan orang dewasa terpercaya.\n📌 Jangan ragu untuk meminta bantuan.';
+        '📌 Konsultasikan dengan orang dewasa terpercaya.';
 
-    // Buat pesan output
     String pesanOutput =
         '⚠️ Pesan terdeteksi sebagai **$kategoriUtama** (Risiko $tingkatRisiko)\n\n'
         '📝 Kata terdeteksi:\n• ${kataTemuan[kategoriUtama]?.join('\n• ') ?? '-'}\n\n'
@@ -211,7 +199,7 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
   }
 
   // ============================================================
-  // FUNGSI UNTUK ANALISIS REAL-TIME (DENGAN DEBOUNCE)
+  // ANALISIS REAL-TIME
   // ============================================================
   void _analisisRealTime(String text) {
     if (_debounceTimer?.isActive ?? false) _debounceTimer!.cancel();
@@ -243,9 +231,9 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
   }
 
   // ============================================================
-  // TAMPILKAN DIALOG HASIL (DENGAN ANIMASI & TOMBOL SALIN)
+  // TAMPILKAN DIALOG HASIL & SIMPAN KE FIRESTORE
   // ============================================================
-  void tampilkanHasilKlasifikasi() {
+  void tampilkanHasilKlasifikasi() async {
     String text = chatController.text.trim();
     if (text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -256,53 +244,32 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
 
     final hasil = klasifikasiPesanCerdas(text);
 
-    // Tambahkan ke riwayat
-    setState(() {
-      _history.insert(0, {
-        'teks': text.length > 30 ? text.substring(0, 30) + '...' : text,
-        'kategori': hasil['kategori'],
-        'warna': hasil['warna'],
-        'waktu': DateTime.now(),
-        'detail': hasil,
-      });
-      if (_history.length > 5) _history.removeLast();
-    });
+    // Simpan ke Firestore via controller
+    await _chatController.saveChatHistory(
+      inputText: text,
+      hasilKlasifikasi: hasil,
+    );
 
-    // Tampilkan dialog dengan animasi
+    // Tampilkan dialog
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (context) => Dialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(30),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
         elevation: 20,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
+        child: Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [
-                Colors.white,
-                Colors.grey.shade50,
-              ],
+              colors: [Colors.white, Colors.grey.shade50],
             ),
             borderRadius: BorderRadius.circular(30),
-            boxShadow: const [
-              BoxShadow(
-                color: Colors.black26,
-                blurRadius: 20,
-                offset: Offset(0, 10),
-              ),
-            ],
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Icon dengan background
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -317,8 +284,6 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
                 ),
               ),
               const SizedBox(height: 15),
-
-              // Kategori
               Text(
                 hasil['isBerbahaya'] ? '⚠️ ${hasil['kategori']}' : '✅ ${hasil['kategori']}',
                 style: TextStyle(
@@ -330,8 +295,6 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
-
-              // Detail pesan
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -350,8 +313,6 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
                 ),
               ),
               const SizedBox(height: 18),
-
-              // Tombol aksi (Salin & OK)
               Row(
                 children: [
                   Expanded(
@@ -359,9 +320,7 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
                       style: OutlinedButton.styleFrom(
                         foregroundColor: const Color(0xff8AAEE0),
                         side: const BorderSide(color: Color(0xff8AAEE0)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
                         minimumSize: const Size(double.infinity, 45),
                       ),
                       onPressed: () {
@@ -383,18 +342,13 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xff8AAEE0),
                         foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
                         minimumSize: const Size(double.infinity, 45),
                       ),
                       onPressed: () => Navigator.pop(context),
                       child: const Text(
                         'OK',
-                        style: TextStyle(
-                          fontFamily: 'Belanosima',
-                          fontSize: 16,
-                        ),
+                        style: TextStyle(fontFamily: 'Belanosima', fontSize: 16),
                       ),
                     ),
                   ),
@@ -406,9 +360,7 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
       ),
     );
 
-    // Kosongkan input setelah submit
     chatController.clear();
-    // Reset status real-time
     setState(() {
       _currentStatus = 'Aman';
       _currentStatusColor = Colors.green;
@@ -420,10 +372,8 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
   // ============================================================
   // HAPUS RIWAYAT
   // ============================================================
-  void _hapusRiwayat(int index) {
-    setState(() {
-      _history.removeAt(index);
-    });
+  void _hapusRiwayat(String docId) async {
+    await _chatController.deleteHistoryItem(docId);
   }
 
   // ============================================================
@@ -447,7 +397,7 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
         child: SafeArea(
           child: Column(
             children: [
-              // HEADER KEMBALI (tetap)
+              // HEADER KEMBALI
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Align(
@@ -485,12 +435,12 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
 
               const SizedBox(height: 8),
 
-              // BOX INPUT (tetap dengan height 420, namun ditambah indikator dan counter)
+              // BOX INPUT
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Container(
                   padding: const EdgeInsets.all(15),
-                  height: 420,
+                  height: 350,
                   decoration: BoxDecoration(
                     color: const Color(0xffD5DEEF),
                     borderRadius: BorderRadius.circular(25),
@@ -514,7 +464,6 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
                               color: Color(0xff3A5A80),
                             ),
                           ),
-                          // Karakter counter
                           ValueListenableBuilder<TextEditingValue>(
                             valueListenable: chatController,
                             builder: (context, value, child) {
@@ -532,14 +481,12 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
                       ),
                       const SizedBox(height: 10),
 
-                      // TEXTFIELD
                       Expanded(
                         child: TextField(
                           controller: chatController,
                           maxLines: null,
                           expands: true,
                           maxLength: 500,
-                          // Perbaikan: menggunakan SizedBox.shrink() agar tidak error
                           buildCounter: (
                             BuildContext context, {
                             required int currentLength,
@@ -572,7 +519,6 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
 
                       const SizedBox(height: 12),
 
-                      // TOMBOL KIRIM (tetap)
                       Material(
                         color: Colors.transparent,
                         child: InkWell(
@@ -622,135 +568,191 @@ class _ChatShieldPageState extends State<ChatShieldPage> {
 
               const SizedBox(height: 12),
 
-              // ============================================================
-              // BARU: STATUS REAL-TIME & RIWAYAT
-              // ============================================================
-              Expanded(
-                child: Column(
-                  children: [
-                    // Status real-time
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.9),
-                          borderRadius: BorderRadius.circular(30),
-                          boxShadow: const [
-                            BoxShadow(blurRadius: 6, color: Colors.black12),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(_currentStatusIcon, color: _currentStatusColor, size: 22),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                _currentStatus,
-                                style: TextStyle(
-                                  fontFamily: 'Belanosima',
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w500,
-                                  color: _currentStatusColor,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              _currentDetail,
-                              style: const TextStyle(
-                                fontFamily: 'AnticDidone',
-                                fontSize: 13,
-                                color: Colors.grey,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 6),
-
-                    // Riwayat analisis (list)
-                    if (_history.isNotEmpty)
+              // STATUS REAL-TIME
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.9),
+                    borderRadius: BorderRadius.circular(30),
+                    boxShadow: const [
+                      BoxShadow(blurRadius: 6, color: Colors.black12),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(_currentStatusIcon, color: _currentStatusColor, size: 22),
+                      const SizedBox(width: 10),
                       Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: ListView.builder(
-                            controller: _historyScrollController,
-                            itemCount: _history.length,
-                            itemBuilder: (context, index) {
-                              final item = _history[index];
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 6),
-                                child: Card(
-                                  elevation: 2,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(15),
-                                    side: BorderSide(color: item['warna']!.withOpacity(0.3), width: 1),
-                                  ),
-                                  child: ListTile(
-                                    leading: CircleAvatar(
-                                      backgroundColor: item['warna']!.withOpacity(0.2),
-                                      child: Icon(
-                                        item['kategori'] == 'Aman' ? Icons.check : Icons.warning,
-                                        color: item['warna'],
-                                        size: 18,
-                                      ),
-                                    ),
-                                    title: Text(
-                                      item['kategori'],
-                                      style: TextStyle(
-                                        fontFamily: 'Belanosima',
-                                        fontWeight: FontWeight.bold,
-                                        color: item['warna'],
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                    subtitle: Text(
-                                      item['teks'],
-                                      style: const TextStyle(
-                                        fontFamily: 'AnticDidone',
-                                        fontSize: 12,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    trailing: IconButton(
-                                      icon: const Icon(Icons.close, size: 18, color: Colors.grey),
-                                      onPressed: () => _hapusRiwayat(index),
-                                      tooltip: 'Hapus',
-                                    ),
-                                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      )
-                    else
-                      const Expanded(
-                        child: Center(
-                          child: Text(
-                            'Belum ada riwayat analisis',
-                            style: TextStyle(
-                              fontFamily: 'AnticDidone',
-                              color: Colors.grey,
-                              fontSize: 14,
-                            ),
+                        child: Text(
+                          _currentStatus,
+                          style: TextStyle(
+                            fontFamily: 'Belanosima',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                            color: _currentStatusColor,
                           ),
                         ),
                       ),
-                  ],
+                      Text(
+                        _currentDetail,
+                        style: const TextStyle(
+                          fontFamily: 'AnticDidone',
+                          fontSize: 13,
+                          color: Colors.grey,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
 
-              // MASKOT (tetap, dengan ukuran lebih kecil agar muat)
+              const SizedBox(height: 6),
+
+              // ============================================================
+              // STREAMBUILDER UNTUK RIWAYAT DARI FIRESTORE
+              // ============================================================
+              Expanded(
+                child: StreamBuilder<QuerySnapshot>(
+                  stream: _chatController.getHistoryStream(),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(
+                        child: CircularProgressIndicator(
+                          color: Color(0xff8AAEE0),
+                        ),
+                      );
+                    }
+
+                    if (snapshot.hasError) {
+                      return Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.error_outline, size: 60, color: Colors.red.shade300),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Gagal memuat riwayat',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.red.shade400,
+                                fontFamily: 'Belanosima',
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+
+                    final data = snapshot.data?.docs ?? [];
+
+                    if (data.isEmpty) {
+                      return const Center(
+                        child: Text(
+                          'Belum ada riwayat analisis',
+                          style: TextStyle(
+                            fontFamily: 'AnticDidone',
+                            color: Colors.grey,
+                            fontSize: 14,
+                          ),
+                        ),
+                      );
+                    }
+
+                    return ListView.builder(
+                      controller: _historyScrollController,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      itemCount: data.length,
+                      itemBuilder: (context, index) {
+                        final doc = data[index];
+                        final docData = doc.data() as Map<String, dynamic>;
+
+                        // Ambil warna dari field 'warna' (int value)
+                        int? colorValue = docData['warna'] as int?;
+                        Color itemColor = Colors.green;
+                        if (colorValue != null) {
+                          itemColor = Color(colorValue);
+                        }
+
+                        // Ambil timestamp
+                        Timestamp? timestamp = docData['timestamp'] as Timestamp?;
+                        String waktu = '';
+                        if (timestamp != null) {
+                          final date = timestamp.toDate();
+                          waktu =
+                              '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+                        }
+
+                        return Card(
+                          elevation: 2,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(15),
+                            side: BorderSide(color: itemColor.withOpacity(0.3), width: 1),
+                          ),
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: itemColor.withOpacity(0.2),
+                              child: Icon(
+                                docData['isBerbahaya'] == true ? Icons.warning : Icons.check,
+                                color: itemColor,
+                                size: 18,
+                              ),
+                            ),
+                            title: Text(
+                              docData['kategori'] ?? 'Aman',
+                              style: TextStyle(
+                                fontFamily: 'Belanosima',
+                                fontWeight: FontWeight.bold,
+                                color: itemColor,
+                                fontSize: 14,
+                              ),
+                            ),
+                            subtitle: Text(
+                              docData['inputText'] ?? '',
+                              style: const TextStyle(
+                                fontFamily: 'AnticDidone',
+                                fontSize: 12,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  waktu,
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    color: Colors.grey,
+                                    fontFamily: 'AnticDidone',
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                IconButton(
+                                  icon: const Icon(Icons.close, size: 18, color: Colors.grey),
+                                  onPressed: () => _hapusRiwayat(doc.id),
+                                  tooltip: 'Hapus',
+                                ),
+                              ],
+                            ),
+                            contentPadding:
+                                const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+
+              // MASKOT
               Container(
-                height: 160,
+                height: 120,
                 alignment: Alignment.bottomCenter,
                 child: Image.asset(
                   "assets/maskot2.png",
-                  height: 150,
+                  height: 110,
                   fit: BoxFit.contain,
                 ),
               ),
